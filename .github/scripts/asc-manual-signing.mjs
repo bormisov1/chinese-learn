@@ -60,35 +60,51 @@ const bundleResource = bundleLookup.data?.[0];
 if (!bundleResource) throw new Error(`Bundle ID ${BUNDLE_ID} was not found in App Store Connect.`);
 
 const existing = await asc('/certificates?filter[certificateType]=IOS_DISTRIBUTION,DISTRIBUTION&limit=200');
-if ((existing.data || []).length >= 3) {
-  throw new Error('Apple allows at most 3 distribution certificates per team, and all 3 slots are in use. Revoke an unused certificate in the Apple Developer portal or provide the existing .p12 via secrets.');
-}
-
+const certificates = existing.data || [];
 const profileName = `CI App Store ${BUNDLE_ID} ${GITHUB_RUN_NUMBER || Date.now()}`;
-const keyFile = path.join(RUNNER_TEMP, 'distribution.key');
-const csrFile = path.join(RUNNER_TEMP, 'distribution.csr');
-const cerFile = path.join(RUNNER_TEMP, 'distribution.cer');
 const p12File = path.join(RUNNER_TEMP, 'distribution.p12');
-const p12Password = crypto.randomBytes(24).toString('hex');
+let certificate;
+let p12Password;
 
-run('openssl', ['req', '-new', '-newkey', 'rsa:2048', '-nodes', '-keyout', keyFile, '-out', csrFile, '-subj', `/CN=${profileName}/`]);
-fs.chmodSync(keyFile, 0o600);
+if (process.env.IOS_SIGNING_CERTIFICATE_BASE64 && process.env.IOS_SIGNING_CERTIFICATE_PASSWORD) {
+  p12Password = process.env.IOS_SIGNING_CERTIFICATE_PASSWORD;
+  fs.writeFileSync(p12File, Buffer.from(process.env.IOS_SIGNING_CERTIFICATE_BASE64, 'base64'));
+  const pem = run('openssl', ['pkcs12', '-in', p12File, '-passin', `pass:${p12Password}`, '-nokeys', '-clcerts']);
+  const certPemFile = path.join(RUNNER_TEMP, 'distribution.pem');
+  fs.writeFileSync(certPemFile, pem);
+  const serial = run('openssl', ['x509', '-in', certPemFile, '-noout', '-serial']).replace(/^serial=/i, '').toUpperCase();
+  certificate = certificates.find((item) => String(item.attributes.serialNumber || '').toUpperCase() === serial);
+  if (!certificate) throw new Error(`The provided .p12 certificate (serial ${serial}) was not found in App Store Connect.`);
+  console.log(`Using existing distribution certificate ${certificate.id} (${certificate.attributes.name}).`);
+} else {
+  if (certificates.length >= 3) {
+    const summary = certificates.map((item) => `${item.id}: ${item.attributes.name}, serial ${item.attributes.serialNumber}, expires ${item.attributes.expirationDate}`).join('; ');
+    throw new Error(`Apple allows at most 3 distribution certificates per team and all 3 slots are in use [${summary}]. Provide IOS_SIGNING_CERTIFICATE_BASE64 and IOS_SIGNING_CERTIFICATE_PASSWORD, or revoke an unused certificate.`);
+  }
+  const keyFile = path.join(RUNNER_TEMP, 'distribution.key');
+  const csrFile = path.join(RUNNER_TEMP, 'distribution.csr');
+  const cerFile = path.join(RUNNER_TEMP, 'distribution.cer');
+  p12Password = crypto.randomBytes(24).toString('hex');
 
-const certificate = await asc('/certificates', {
-  method: 'POST',
-  body: JSON.stringify({
-    data: {
-      type: 'certificates',
-      attributes: {
-        certificateType: 'IOS_DISTRIBUTION',
-        csrContent: fs.readFileSync(csrFile, 'utf8'),
+  run('openssl', ['req', '-new', '-newkey', 'rsa:2048', '-nodes', '-keyout', keyFile, '-out', csrFile, '-subj', `/CN=${profileName}/`]);
+  fs.chmodSync(keyFile, 0o600);
+
+  certificate = await asc('/certificates', {
+    method: 'POST',
+    body: JSON.stringify({
+      data: {
+        type: 'certificates',
+        attributes: {
+          certificateType: 'IOS_DISTRIBUTION',
+          csrContent: fs.readFileSync(csrFile, 'utf8'),
+        },
       },
-    },
-  }),
-});
+    }),
+  });
 
-fs.writeFileSync(cerFile, Buffer.from(certificate.data.attributes.certificateContent, 'base64'));
-run('openssl', ['pkcs12', '-export', '-inkey', keyFile, '-in', cerFile, '-out', p12File, '-passout', `pass:${p12Password}`, '-name', 'Apple Distribution']);
+  fs.writeFileSync(cerFile, Buffer.from(certificate.data.attributes.certificateContent, 'base64'));
+  run('openssl', ['pkcs12', '-export', '-inkey', keyFile, '-in', cerFile, '-out', p12File, '-passout', `pass:${p12Password}`, '-name', 'Apple Distribution']);
+}
 
 const keychain = path.join(RUNNER_TEMP, 'app-store-signing.keychain-db');
 run('security', ['create-keychain', '-p', p12Password, keychain]);
