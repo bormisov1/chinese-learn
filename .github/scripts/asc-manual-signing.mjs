@@ -59,7 +59,7 @@ const bundleLookup = await asc(`/bundleIds?filter[identifier]=${encodeURICompone
 const bundleResource = bundleLookup.data?.[0];
 if (!bundleResource) throw new Error(`Bundle ID ${BUNDLE_ID} was not found in App Store Connect.`);
 
-const existing = await asc('/certificates?filter[certificateType]=IOS_DISTRIBUTION,APPLE_DISTRIBUTION&limit=200');
+const existing = await asc('/certificates?filter[certificateType]=IOS_DISTRIBUTION,DISTRIBUTION&limit=200');
 if ((existing.data || []).length >= 3) {
   throw new Error('Apple allows at most 3 distribution certificates per team, and all 3 slots are in use. Revoke an unused certificate in the Apple Developer portal or provide the existing .p12 via secrets.');
 }
