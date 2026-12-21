@@ -77,10 +77,6 @@ if (process.env.IOS_SIGNING_CERTIFICATE_BASE64 && process.env.IOS_SIGNING_CERTIF
   if (!certificate) throw new Error(`The provided .p12 certificate (serial ${serial}) was not found in App Store Connect.`);
   console.log(`Using existing distribution certificate ${certificate.id} (${certificate.attributes.name}).`);
 } else {
-  if (certificates.length >= 3) {
-    const summary = certificates.map((item) => `${item.id}: ${item.attributes.name}, serial ${item.attributes.serialNumber}, expires ${item.attributes.expirationDate}`).join('; ');
-    throw new Error(`Apple allows at most 3 distribution certificates per team and all 3 slots are in use [${summary}]. Provide IOS_SIGNING_CERTIFICATE_BASE64 and IOS_SIGNING_CERTIFICATE_PASSWORD, or revoke an unused certificate.`);
-  }
   const keyFile = path.join(RUNNER_TEMP, 'distribution.key');
   const csrFile = path.join(RUNNER_TEMP, 'distribution.csr');
   const cerFile = path.join(RUNNER_TEMP, 'distribution.cer');
