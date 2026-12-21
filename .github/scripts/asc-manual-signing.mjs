@@ -52,7 +52,7 @@ async function asc(endpoint, options = {}, attempt = 1) {
 }
 
 function run(command, args, options = {}) {
-  return execFileSync(command, args, { stdio: ['ignore', 'pipe', 'inherit'], encoding: 'utf8', ...options }).trim();
+  return (execFileSync(command, args, { stdio: ['ignore', 'pipe', 'inherit'], encoding: 'utf8', ...options }) || '').trim();
 }
 
 const bundleLookup = await asc(`/bundleIds?filter[identifier]=${encodeURIComponent(BUNDLE_ID)}&limit=1`);
