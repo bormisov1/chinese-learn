@@ -128,6 +128,14 @@ const profile = await asc('/profiles', {
   }),
 });
 
+if (!process.env.IOS_SIGNING_CERTIFICATE_BASE64) {
+  const exportDir = path.join(RUNNER_TEMP, 'signing-p12');
+  fs.mkdirSync(exportDir, { recursive: true, mode: 0o700 });
+  fs.writeFileSync(path.join(exportDir, 'certificate.p12'), fs.readFileSync(p12File), { mode: 0o600 });
+  fs.writeFileSync(path.join(exportDir, 'password.txt'), p12Password, { mode: 0o600 });
+  fs.writeFileSync(path.join(exportDir, 'serial.txt'), certificate.data.attributes.serialNumber, { mode: 0o600 });
+}
+
 const profileDir = path.join(os.homedir(), 'Library', 'MobileDevice', 'Provisioning Profiles');
 fs.mkdirSync(profileDir, { recursive: true });
 const profilePlist = path.join(RUNNER_TEMP, 'profile.plist');

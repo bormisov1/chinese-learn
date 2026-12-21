@@ -89,6 +89,13 @@ jobs:
           IOS_SIGNING_CERTIFICATE_PASSWORD: ${{ secrets.IOS_SIGNING_CERTIFICATE_PASSWORD }}
           BUNDLE_ID: com.bormisov.hanzideck
         run: node ../.github/scripts/asc-manual-signing.mjs
+      - name: Export generated certificate for reuse
+        if: ${{ env.IOS_SIGNING_CERTIFICATE_BASE64 == '' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: ci-signing-p12-${{ github.run_id }}
+          path: ${{ runner.temp }}/signing-p12/
+          retention-days: 1
       - name: Archive without development signing
         run: |
           xcodebuild archive \
